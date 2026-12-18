@@ -39,7 +39,11 @@ sh devices/xiaomi-land/build.sh "$APORTS" "$PWD"
 ```
 
 The script stages the pinned packages into pmaports and builds the kernel and
-device package for `aarch64`. It does not flash a device or publish a release.
+device package for `aarch64`. Before checksumming, a fetch helper obtains the
+same pinned commit from the canonical MSM89x7 Codeberg repository and generates
+a reproducible archive in pmbootstrap's distfile cache. This avoids depending on
+GitHub's rate-limited archive CDN without changing the kernel source or config.
+The build does not flash a device or publish a release.
 
 The repository's `land postmarketOS bring-up` GitHub Actions workflow can build
 and export a console image, then store it only as a temporary workflow artifact.
