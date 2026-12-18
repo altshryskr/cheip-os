@@ -7,10 +7,11 @@
   "pmos_device": "xiaomi-land",
   "status": "port",
   "maintainer": "altshryskr",
-  "works": [],
-  "missing": [
+  "works": [
     "display",
-    "touch",
+    "touch"
+  ],
+  "missing": [
     "usb",
     "storage",
     "gpu",
@@ -26,5 +27,5 @@
     "fingerprint"
   ],
   "install": "fastboot",
-  "notes": "Unverified build definition only. No feature has been tested under mainline Linux or Cheip OS on this phone. Do not publish installation images or claim support until the postmarketOS bring-up milestones in README.md pass."
+  "notes": "Experimental early bring-up only. RAM-only upstream 7.1.3-msm89x7 testing reached the postmarketOS debug shell: native display output, debug-shell touch input, and DRM card0/renderD128 nodes were confirmed on 2026-12-18. This does not verify touch outside that debug UI, Mesa/OpenGL acceleration, a full rootfs boot, USB networking, storage, or any other peripheral. No phone partition was flashed or erased. Do not publish installation images or claim general support until the remaining milestones pass."
 }

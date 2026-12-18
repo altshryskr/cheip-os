@@ -8,9 +8,6 @@ on:
 permissions:
   contents: read
 
-env:
-  PMOS_PASSWORD: "147147"
-
 jobs:
   console-image:
     runs-on: ubuntu-24.04
@@ -40,27 +37,49 @@ jobs:
           sh devices/xiaomi-land/build.sh "$APORTS" "$PWD" || { tail -n 150 "$WORK/log.txt"; exit 1; }
 
       - name: Export console images
+        env:
+          PMOS_PASSWORD: ${{ secrets.LAND_CONSOLE_PASSWORD }}
         run: |
           set -eu
+          if [ -z "$PMOS_PASSWORD" ]; then
+            echo "Set the private LAND_CONSOLE_PASSWORD Actions secret before building."
+            exit 1
+          fi
           pmbootstrap config ui console
-          pmbootstrap -y install --zap --password "$PMOS_PASSWORD" || { tail -n 150 "$WORK/log.txt"; exit 1; }
+          pmbootstrap -y install --zap --password "$PMOS_PASSWORD" \
+            --add "linux-postmarketos-qcom-msm89x7=7.1.3-r1" || { tail -n 150 "$WORK/log.txt"; exit 1; }
           EXP="$RUNNER_TEMP/export"
           mkdir -p "$EXP" out
           pmbootstrap export "$EXP"
+          KERNEL_RELEASE_FILE="$WORK/chroot_rootfs_xiaomi-land/usr/share/kernel/postmarketos-qcom-msm89x7/kernel.release"
+          if [ ! -f "$KERNEL_RELEASE_FILE" ]; then
+            echo "Built kernel release metadata is missing."
+            exit 1
+          fi
+          KERNEL_RELEASE=$(cat "$KERNEL_RELEASE_FILE")
+          if [ "$KERNEL_RELEASE" != "7.1.3-msm89x7" ]; then
+            echo "Kernel substitution detected: expected 7.1.3-msm89x7, found $KERNEL_RELEASE"
+            exit 1
+          fi
           cp -L "$EXP/boot.img" out/xiaomi-land-boot.img
           cp -L "$EXP/xiaomi-land.img" out/xiaomi-land.img
+          cp -L "$EXP/lk2nd.img" out/xiaomi-land-lk2nd.img
           xz -T0 -6 -c out/xiaomi-land.img > out/xiaomi-land.img.xz
           rm out/xiaomi-land.img
-          sha256sum out/xiaomi-land-boot.img out/xiaomi-land.img.xz > out/xiaomi-land.sha256
+          sha256sum out/xiaomi-land-boot.img out/xiaomi-land.img.xz out/xiaomi-land-lk2nd.img > out/xiaomi-land.sha256
           cat > out/BUILD-INFO.txt <<EOF
-          Experimental source build only; no phone hardware function has been verified.
+          Experimental source build only; no installed-system hardware function has been verified.
           This is a plain postmarketOS console image, not a Cheip OS release.
           Do not flash before the boot chain and restore path have been reviewed.
           Source revision: ${GITHUB_SHA}
-          Kernel: msm89x7-mainline/linux@01a794b0ae1f6237ed29177dd8838d322cfe90db
-          Device/kernel packages: pmaports MR 5603 at a64092dbec4f5688fce50f91ebeca42ff46be89b
+          Kernel package: linux-postmarketos-qcom-msm89x7=7.1.3-r1
+          Kernel source tag: v7.1.3-r1
+          Kernel source commit: 50f9719b10cef792432485b0139fbcb913316e07
+          Verified exported kernel release: ${KERNEL_RELEASE}
+          Kernel package reference: pmaports 95f84ce1a9147de12046240998acdb7f96623a36
+          Bootloader package: lk2nd-msm8952=23.1-r0
           Temporary console user: cheip
-          Temporary password: ${PMOS_PASSWORD}
+          Console password: use the private LAND_CONSOLE_PASSWORD secret used for this build
           EOF
 
       - uses: actions/upload-artifact@v4
