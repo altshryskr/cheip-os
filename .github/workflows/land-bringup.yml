@@ -1,0 +1,70 @@
+# Experimental plain-postmarketOS console image for the initial land bring-up.
+# This does not build the Cheip shell or publish an installable release.
+name: land postmarketOS bring-up
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PMOS_PASSWORD: "147147"
+
+jobs:
+  console-image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: pmbootstrap
+        run: |
+          set -eu
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq git openssl python3 kpartx xz-utils
+          git clone --depth 1 https://gitlab.postmarketos.org/postmarketOS/pmbootstrap.git "$HOME/pmbootstrap"
+          mkdir -p "$HOME/.local/bin"
+          ln -s "$HOME/pmbootstrap/pmbootstrap.py" "$HOME/.local/bin/pmbootstrap"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          sudo modprobe loop || true
+          yes "" | pmbootstrap init
+          pmbootstrap config user cheip
+          pmbootstrap config hostname cheip-land
+          echo "WORK=$(pmbootstrap config work)" >> "$GITHUB_ENV"
+          echo "APORTS=$(pmbootstrap config aports)" >> "$GITHUB_ENV"
+
+      - name: Build pinned land packages
+        run: |
+          sh devices/xiaomi-land/build.sh "$APORTS" "$PWD" || { tail -n 150 "$WORK/log.txt"; exit 1; }
+
+      - name: Export console images
+        run: |
+          set -eu
+          pmbootstrap config ui console
+          pmbootstrap -y install --zap --password "$PMOS_PASSWORD" || { tail -n 150 "$WORK/log.txt"; exit 1; }
+          EXP="$RUNNER_TEMP/export"
+          mkdir -p "$EXP" out
+          pmbootstrap export "$EXP"
+          cp -L "$EXP/boot.img" out/xiaomi-land-boot.img
+          cp -L "$EXP/xiaomi-land.img" out/xiaomi-land.img
+          xz -T0 -6 -c out/xiaomi-land.img > out/xiaomi-land.img.xz
+          rm out/xiaomi-land.img
+          sha256sum out/xiaomi-land-boot.img out/xiaomi-land.img.xz > out/xiaomi-land.sha256
+          cat > out/BUILD-INFO.txt <<EOF
+          Experimental source build only; no phone hardware function has been verified.
+          This is a plain postmarketOS console image, not a Cheip OS release.
+          Do not flash before the boot chain and restore path have been reviewed.
+          Source revision: ${GITHUB_SHA}
+          Kernel: msm89x7-mainline/linux@01a794b0ae1f6237ed29177dd8838d322cfe90db
+          Device/kernel packages: pmaports MR 5603 at a64092dbec4f5688fce50f91ebeca42ff46be89b
+          Temporary console user: cheip
+          Temporary password: ${PMOS_PASSWORD}
+          EOF
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xiaomi-land-postmarketos-console-unverified
+          path: out/
+          retention-days: 7

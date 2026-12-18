@@ -1,0 +1,30 @@
+{
+  "name": "Xiaomi Redmi 3S Prime",
+  "codename": "xiaomi-land",
+  "arch": "aarch64",
+  "chip": "Qualcomm MSM8937 (Snapdragon 430)",
+  "ram": "3 GB",
+  "pmos_device": "xiaomi-land",
+  "status": "port",
+  "maintainer": "altshryskr",
+  "works": [],
+  "missing": [
+    "display",
+    "touch",
+    "usb",
+    "storage",
+    "gpu",
+    "wifi",
+    "bluetooth",
+    "battery",
+    "charging",
+    "audio",
+    "modem",
+    "camera",
+    "sensors",
+    "suspend",
+    "fingerprint"
+  ],
+  "install": "fastboot",
+  "notes": "Unverified build definition only. No feature has been tested under mainline Linux or Cheip OS on this phone. Do not publish installation images or claim support until the postmarketOS bring-up milestones in README.md pass."
+}

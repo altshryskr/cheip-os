@@ -1,0 +1,9 @@
+#!/bin/sh
+# Build the pinned land kernel and device package, not the shared Cheip shell.
+#   build.sh <pmaports-dir> <repo-dir>
+set -eu
+
+sh "$2/devices/xiaomi-land/build/prepare-aports.sh" "$1" "$2"
+pmbootstrap config device xiaomi-land
+pmbootstrap checksum linux-postmarketos-qcom-msm89x7 device-xiaomi-land
+pmbootstrap -y build --arch aarch64 linux-postmarketos-qcom-msm89x7 device-xiaomi-land
