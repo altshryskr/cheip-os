@@ -14,7 +14,9 @@ depends="cheip-shell networkmanager networkmanager-wifi wpa_supplicant waydroid 
 install="$pkgname.post-install"
 # Repository OTA firmato e chiave pubblica per verificarlo
 source="cheip-os.rsa.pub"
-options="!check"
+# Keep the existing OpenRC default for current ports. Ports with systemd
+# integration can select it explicitly with "pmbootstrap config service_manager".
+options="!check pmb:support-systemd pmb:support-openrc pmb:default-openrc"
 
 package() {
 	install -Dm644 "$srcdir"/cheip-os.rsa.pub "$pkgdir"/etc/apk/keys/cheip-os.rsa.pub

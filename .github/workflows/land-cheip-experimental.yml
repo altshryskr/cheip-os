@@ -100,6 +100,7 @@ jobs:
             exit 1
           fi
           pmbootstrap config ui cheip
+          pmbootstrap config service_manager systemd
           pmbootstrap -y install --zap --password "$PMOS_PASSWORD" \
             --add "linux-postmarketos-qcom-msm89x7=7.1.3-r1" \
             --add cheip-device-xiaomi-land || { tail -n 150 "$WORK/log.txt"; exit 1; }
