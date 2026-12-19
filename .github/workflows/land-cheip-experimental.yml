@@ -104,15 +104,19 @@ jobs:
             --add "linux-postmarketos-qcom-msm89x7=7.1.3-r1" \
             --add cheip-device-xiaomi-land || { tail -n 150 "$WORK/log.txt"; exit 1; }
           ROOTFS="$WORK/chroot_rootfs_xiaomi-land"
+          fail() { echo "Image validation failed: $*" >&2; exit 1; }
           KERNEL_RELEASE=$(cat "$ROOTFS/usr/share/kernel/postmarketos-qcom-msm89x7/kernel.release")
-          test "$KERNEL_RELEASE" = "7.1.3-msm89x7"
-          test -x "$ROOTFS/usr/bin/cheip-shell"
-          test -x "$ROOTFS/usr/libexec/cheip/cheip-pre-land"
-          test -f "$ROOTFS/usr/lib/systemd/system/cheip-shell.service"
-          test -f "$ROOTFS/usr/lib/systemd/system-preset/50-land-cheip.preset"
-          test "$(readlink "$ROOTFS/bin/init")" = "../lib/systemd/systemd"
-          test "$(awk -F: '$1 == "cheip" { print $3 }' "$ROOTFS/etc/passwd")" = "10000"
-          systemd-analyze --root="$ROOTFS" verify cheip-shell.service
+          [ "$KERNEL_RELEASE" = "7.1.3-msm89x7" ] || fail "expected kernel 7.1.3-msm89x7, found $KERNEL_RELEASE"
+          [ -x "$ROOTFS/usr/bin/cheip-shell" ] || fail "missing executable /usr/bin/cheip-shell"
+          [ -x "$ROOTFS/usr/libexec/cheip/cheip-pre-land" ] || fail "missing executable land pre-start"
+          [ -f "$ROOTFS/usr/lib/systemd/system/cheip-shell.service" ] || fail "missing cheip-shell.service"
+          [ -f "$ROOTFS/usr/lib/systemd/system-preset/50-land-cheip.preset" ] || fail "missing land systemd preset"
+          INIT_TARGET=$(readlink "$ROOTFS/bin/init")
+          [ "$INIT_TARGET" = "../lib/systemd/systemd" ] || fail "unexpected /bin/init target: $INIT_TARGET"
+          CHEIP_UID=$(awk -F: '$1 == "cheip" { print $3 }' "$ROOTFS/etc/passwd")
+          [ "$CHEIP_UID" = "10000" ] || fail "expected cheip UID 10000, found $CHEIP_UID"
+          systemd-analyze --root="$ROOTFS" verify cheip-shell.service || fail "systemd unit verification"
+          echo "Image validation passed: kernel=$KERNEL_RELEASE init=$INIT_TARGET cheip_uid=$CHEIP_UID"
           EXP="$RUNNER_TEMP/export"
           mkdir -p "$EXP" out
           pmbootstrap export "$EXP"
