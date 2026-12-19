@@ -1,14 +1,14 @@
 # Xiaomi Redmi 3S Prime (`xiaomi-land`)
 
-**Experimental early bring-up; not a tested installation or a Cheip OS release.**
-A RAM-only boot has reached the mainline postmarketOS debug shell on the target
-phone. The full rootfs has not been installed or booted, and display/touch have
-only been demonstrated in that debug interface. USB networking, storage,
-Mesa/OpenGL acceleration, wireless, modem, audio, camera, charging, suspend, and
-other hardware functionality remain unverified.
+**Experimental device bring-up; not a tested Cheip OS release.**
+The plain postmarketOS installation now reaches the ordinary installed system on
+the target phone. Native display, touchscreen input outside the debug shell,
+persistent rootfs storage, USB networking/SSH, and DRM/KMS with hardware Mesa
+have been independently validated. The Cheip shell itself has not yet booted on
+this device.
 
-Cheip OS must not be integrated until native display, touch, USB networking/SSH,
-and DRM/KMS/Mesa have been validated independently.
+Wireless, modem, audio, camera, charging, suspend, and other peripherals remain
+unverified. These results do not make the port stable or generally supported.
 
 ## Verified hardware bring-up
 
@@ -27,6 +27,22 @@ firmware-load error remains visible, so DRM device-node registration must not
 be described as verified Mesa/OpenGL acceleration. The old 6.10 reference
 kernel has not completed this hardware test.
 
+## Installed-base validation
+
+On 2026-12-19, the installed `7.1.3-msm89x7` system accepted an ordinary SSH
+login as `cheip` over the direct USB link. `sshd`, NetworkManager and USB DHCP
+were active, no systemd units failed, and the expanded rootfs and `/boot` were
+mounted read-write. The original NCM configuration worked; the unused ECM
+experiment was not booted.
+
+The ordinary FT5x06 input device delivered touch tracking, press/release and
+changing X/Y coordinates. A temporary, RAM-resident `kmscube` binary completed a
+two-frame DRM/KMS test and reported Mesa EGL 1.5, OpenGL ES 3.1, vendor
+`freedreno`, renderer `FD505`. The diagnostic package was not installed into the
+rootfs. A530 firmware is already packaged in the rootfs; an early initramfs
+firmware warning remains. The device package now has an initramfs file list for
+the three existing A530 files, but that addition has not been rebuilt or tested.
+
 ## Sources
 
 The local `device-xiaomi-land` package is derived from Barnabas Czeman's
@@ -35,7 +51,7 @@ postmarketOS MSM89x7 work:
 - Merge request: <https://gitlab.com/postmarketOS/pmaports/-/merge_requests/5603>
 - Source branch: `barni2000/pmaports`, `89x7-mainline`
 - Inspected device-package revision: `a64092dbec4f5688fce50f91ebeca42ff46be89b`
-- Device package: `device-xiaomi-land` 1-r1
+- Device package: `device-xiaomi-land` 1-r2, with a local initramfs A530 firmware list
 - Current dependencies pin `linux-postmarketos-qcom-msm89x7=7.1.3-r1` and add
   `lk2nd-msm8952`.
 
@@ -81,29 +97,33 @@ release metadata is not exactly `7.1.3-msm89x7`. It exports a matching
 artifact—not an installer download or Cheip OS release. The console password
 must never be written to repository source or public artifact metadata.
 
+A separate, manually triggered `land Cheip OS experimental` workflow cross-builds
+the existing shell, installs the land-specific systemd integration, and exports
+artifacts only. It uses the same private console-password secret and pinned
+kernel. `pkg/APKBUILD` supplies only the direct-KMS session service, its minimal
+pre-start and enablement preset; it deliberately does not use the generic
+OpenRC boot-fix, charger, storage-growth or world-permission startup paths.
+
 ## Install
 
-**Not available yet.** Do not flash the untested installed-system artifacts.
-Before any phone write, the exact-model stock restore path and fresh backups
-must be verified and full image/partition installation behavior must be
-reviewed. Any temporary boot test, persistent lk2nd installation, partition
-flash, erase, or userdata installation needs separate explicit approval. The
-already completed RAM-only debug-shell test does not establish a persistent
-boot or a recovery/rollback path.
+No new image is offered for installation yet. The plain base was installed only
+after separate approval of the exact boot/userdata writes, with raw rollback
+backups preserved privately. A complete physical restore has still never been
+performed. Any Cheip OS image installation, replacement of the working base,
+temporary boot-test/reboot sequence, flash, erase or format requires a new,
+separate explicit approval after the exact artifacts are verified.
 
 ## Remaining milestones
 
-1. Rebuild the exact 7.1.3-r1 definitions and verify the exported kernel release
-   and SHA-256 manifests; do not mislabel the older 6.10 reference as tested.
-2. Develop and test a storage-preserving installation and rollback plan before
-   writing boot, recovery, userdata, or other phone partitions.
-3. Boot a full plain-postmarketOS rootfs to its ordinary login console and
-   collect kernel/init system logs.
-4. Validate native display/touch outside the debug shell and USB networking/SSH.
-5. Resolve or explain the Adreno firmware error; validate DRM/KMS, Mesa, storage,
-   and only then a basic graphical interface.
-6. Integrate the Cheip OS shell and bring up each remaining peripheral one at a
-   time with its result recorded honestly.
+1. Build the land-specific Cheip artifact manually, verify its initramfs,
+   systemd files, source revision, kernel release, nested GPT and hashes.
+2. Separately approve and test that exact image, checking that the shell starts
+   without disabling USB SSH or corrupting the working boot chain.
+3. Test the Cheip shell as an unprivileged user on touch/DRM, and inspect logs
+   for crashes or renderer fallback.
+4. Bring up Wi-Fi, battery/charging, audio and the remaining peripherals one at
+   a time with results recorded honestly. Do not claim a full replacement OS,
+   stable status or OTA readiness from shell startup alone.
 
 The experimental maintainer recorded in `device.json` is `altshryskr`. An
 eventual upstream device PR must include installation metadata only after actual

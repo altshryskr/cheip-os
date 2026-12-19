@@ -1,0 +1,26 @@
+# Land-specific systemd integration for the existing Cheip OS shell.
+pkgname=cheip-device-xiaomi-land
+pkgver=0.1
+pkgrel=0
+pkgdesc="Cheip OS systemd integration for Xiaomi Redmi 3S/3S Prime"
+url="https://cheipstudio.org"
+arch="aarch64"
+license="GPL-3.0-or-later"
+depends="cheip-shell postmarketos-ui-cheip"
+options="!check !archcheck"
+source="cheip-shell.service cheip-pre-land 50-land-cheip.preset"
+
+package() {
+	install -Dm755 "$srcdir/cheip-pre-land" \
+		"$pkgdir/usr/libexec/cheip/cheip-pre-land"
+	install -Dm644 "$srcdir/cheip-shell.service" \
+		"$pkgdir/usr/lib/systemd/system/cheip-shell.service"
+	install -Dm644 "$srcdir/50-land-cheip.preset" \
+		"$pkgdir/usr/lib/systemd/system-preset/50-land-cheip.preset"
+}
+
+sha512sums="
+c3b0e37c7055666b1b3e24dcb01e23580d2021b02b84bc5ebbd2648685d3e246afb807349ddf2509c3534f8dfe53ea6608b0fe5e334262a715463bc484bf6ab3  cheip-shell.service
+8c9c9085685464489c40a9e2f741e0a9b5797ecb40d7f289890dca1aedf634dd4655e9ef7b7258d30c110b86d8b99086017ecabbe6b4e6ee38056f7d8bd73bd0  cheip-pre-land
+4b2c517e35897ad9e7c4116978a4a2ad4d3cd662270587a21c3897fa181e514167f3f6a7bc27594f2ff3ee8fcacc427426a337ecf4eca2bd867dba49353fa681  50-land-cheip.preset
+"

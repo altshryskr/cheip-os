@@ -4,7 +4,7 @@
 pkgname=device-xiaomi-land
 pkgdesc="Xiaomi Redmi 3S"
 pkgver=1
-pkgrel=1
+pkgrel=2
 url="https://postmarketos.org"
 license="MIT"
 arch="aarch64"
@@ -18,7 +18,11 @@ depends="
 	postmarketos-base
 "
 makedepends="devicepkg-dev"
-source="deviceinfo modules-initfs"
+source="
+	deviceinfo
+	modules-initfs
+	30-initramfs-firmware-qcom-adreno-a530.files
+"
 
 build() {
 	devicepkg_build $startdir $pkgname
@@ -26,9 +30,13 @@ build() {
 
 package() {
 	devicepkg_package $startdir $pkgname
+
+	install -Dm644 "$srcdir/30-initramfs-firmware-qcom-adreno-a530.files" -t \
+		"$pkgdir/usr/share/mkinitfs/files"
 }
 
 sha512sums="
 105bca44e357327a3e7a4c08205995df148aa9ed482054ab4534c791284ae70610605d7162aa619b6356f5759015ccdad28a4cf77e40890476fe440b11a80d44  deviceinfo
 c8aa71e1f102e37b7840221304b4a0d5266758e0e7452e5c9f10e9af508ccf3a4e8edd7136055c6efd05749c403935c3b5663cac702c49bae9df0c8fc95a435c  modules-initfs
+feedfde0a896b663d2f664f7760c7ec6a4ad1f65d9826f82a148b3fb52ae22cb2a7dd2de5f43a689fad89afbbd12e8c9b12012c163b86c7838a41d3520ded8a7  30-initramfs-firmware-qcom-adreno-a530.files
 "

@@ -1,0 +1,145 @@
+# Manually built experimental Cheip OS images for the validated land base.
+# Artifacts only: no release, OTA publication, device connection or flashing.
+name: land Cheip OS experimental
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  shell-aarch64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      CHEIP_ARCH: aarch64
+      CHEIP_FEATURES: device
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version
+        run: |
+          VER="$(tr -d ' \n' < RELEASE)"
+          sed -i "0,/^version = .*/s//version = \"$VER\"/" shell/Cargo.toml
+      - name: Alpine edge aarch64 sysroot
+        run: sh scripts/cross-sysroot.sh "$PWD/sysroot"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-unknown-linux-musl
+      - uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: land-u2404
+          workspaces: shell
+          shared-key: aarch64-release
+      - name: Build shell
+        env:
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
+        run: sh scripts/cross-shell.sh sysroot cheip-shell-aarch64 strip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: land-cheip-shell-aarch64
+          path: cheip-shell-aarch64
+          retention-days: 3
+
+  cheip-image:
+    needs: shell-aarch64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: land-cheip-shell-aarch64
+          path: prebuilt
+      - name: pmbootstrap
+        run: |
+          set -eu
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq git openssl python3 kpartx xz-utils
+          git clone --depth 1 https://gitlab.postmarketos.org/postmarketOS/pmbootstrap.git "$HOME/pmbootstrap"
+          mkdir -p "$HOME/.local/bin"
+          ln -s "$HOME/pmbootstrap/pmbootstrap.py" "$HOME/.local/bin/pmbootstrap"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          sudo modprobe loop || true
+          yes "" | pmbootstrap init
+          pmbootstrap config user cheip
+          pmbootstrap config hostname cheip-land
+          echo "WORK=$(pmbootstrap config work)" >> "$GITHUB_ENV"
+          echo "APORTS=$(pmbootstrap config aports)" >> "$GITHUB_ENV"
+      - name: Build pinned land packages
+        run: |
+          sh devices/xiaomi-land/build.sh "$APORTS" "$PWD" || { tail -n 150 "$WORK/log.txt"; exit 1; }
+      - name: Stage and build Cheip packages
+        run: |
+          set -eu
+          VER="$(tr -d ' \n' < RELEASE)"
+          echo "VER=$VER" >> "$GITHUB_ENV"
+          mkdir -p "$APORTS/cheip"
+          cp -r packaging/cheip-shell packaging/postmarketos-ui-cheip "$APORTS/cheip/"
+          cp -r devices/xiaomi-land/pkg "$APORTS/cheip/cheip-device-xiaomi-land"
+          sed -i "s/^pkgver=.*/pkgver=$VER/" "$APORTS/cheip/cheip-shell/APKBUILD" "$APORTS/cheip/postmarketos-ui-cheip/APKBUILD"
+          cp keys/cheip-os.rsa.pub "$APORTS/cheip/postmarketos-ui-cheip/"
+          # Include the prebuilt binary without modifying the source commit.
+          SRC="$(mktemp -d)/cheip-os-$VER"
+          mkdir -p "$SRC/prebuilt"
+          git archive HEAD | tar -x -C "$SRC"
+          cp prebuilt/cheip-shell-aarch64 "$SRC/prebuilt/"
+          chmod 755 "$SRC/prebuilt/cheip-shell-aarch64"
+          tar -C "${SRC%/*}" -czf "$APORTS/cheip/cheip-shell/cheip-os-$VER.tar.gz" "cheip-os-$VER"
+          pmbootstrap checksum cheip-shell postmarketos-ui-cheip cheip-device-xiaomi-land
+          pmbootstrap -y build --force --arch aarch64 cheip-shell postmarketos-ui-cheip cheip-device-xiaomi-land || { tail -n 120 "$WORK/log.txt"; exit 1; }
+      - name: Build and export Cheip OS image
+        env:
+          PMOS_PASSWORD: ${{ secrets.LAND_CONSOLE_PASSWORD }}
+        run: |
+          set -eu
+          if [ -z "$PMOS_PASSWORD" ]; then
+            echo "Set the private LAND_CONSOLE_PASSWORD Actions secret before building."
+            exit 1
+          fi
+          pmbootstrap config ui cheip
+          pmbootstrap -y install --zap --password "$PMOS_PASSWORD" \
+            --add "linux-postmarketos-qcom-msm89x7=7.1.3-r1" \
+            --add cheip-device-xiaomi-land || { tail -n 150 "$WORK/log.txt"; exit 1; }
+          ROOTFS="$WORK/chroot_rootfs_xiaomi-land"
+          KERNEL_RELEASE=$(cat "$ROOTFS/usr/share/kernel/postmarketos-qcom-msm89x7/kernel.release")
+          test "$KERNEL_RELEASE" = "7.1.3-msm89x7"
+          test -x "$ROOTFS/usr/bin/cheip-shell"
+          test -x "$ROOTFS/usr/libexec/cheip/cheip-pre-land"
+          test -f "$ROOTFS/usr/lib/systemd/system/cheip-shell.service"
+          test -f "$ROOTFS/usr/lib/systemd/system-preset/50-land-cheip.preset"
+          test "$(readlink "$ROOTFS/bin/init")" = "../lib/systemd/systemd"
+          test "$(awk -F: '$1 == "cheip" { print $3 }' "$ROOTFS/etc/passwd")" = "10000"
+          systemd-analyze --root="$ROOTFS" verify cheip-shell.service
+          EXP="$RUNNER_TEMP/export"
+          mkdir -p "$EXP" out
+          pmbootstrap export "$EXP"
+          cp -L "$EXP/boot.img" out/xiaomi-land-cheip-boot.img
+          cp -L "$EXP/xiaomi-land.img" out/xiaomi-land-cheip.img
+          cp -L "$EXP/lk2nd.img" out/xiaomi-land-lk2nd.img
+          xz -T0 -6 -c out/xiaomi-land-cheip.img > out/xiaomi-land-cheip.img.xz
+          rm out/xiaomi-land-cheip.img
+          sha256sum out/xiaomi-land-cheip-boot.img out/xiaomi-land-cheip.img.xz out/xiaomi-land-lk2nd.img > out/xiaomi-land-cheip.sha256
+          cat > out/BUILD-INFO.txt <<EOF
+          Experimental land Cheip OS build; artifacts only, not a release or OTA package.
+          The plain base has validated login, display/touch input, USB SSH and FD505 Mesa.
+          The Cheip graphical shell itself has NOT yet passed on-device validation.
+          Installation and boot require separate review and explicit approval.
+          Source revision: ${GITHUB_SHA}
+          Cheip source version: ${VER}
+          Temporary console user: cheip
+          Console password: private LAND_CONSOLE_PASSWORD Actions secret used for this build
+          Kernel package: linux-postmarketos-qcom-msm89x7=7.1.3-r1
+          Kernel source tag: v7.1.3-r1
+          Kernel source commit: 50f9719b10cef792432485b0139fbcb913316e07
+          Verified exported kernel release: ${KERNEL_RELEASE}
+          Bootloader package: lk2nd-msm8952=23.1-r0
+          Local installation helper: cheip-device-xiaomi-land=0.1-r0
+          EOF
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xiaomi-land-cheip-experimental
+          path: out/
+          retention-days: 7

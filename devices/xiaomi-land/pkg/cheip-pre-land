@@ -1,0 +1,21 @@
+#!/bin/sh
+# Minimal land-specific pre-start for Cheip's existing direct-KMS session.
+# This does not alter groups, partitions, boot files, charging, or USB services.
+set -u
+
+mkdir -p /var/lib/cheip /var/log
+chown cheip:cheip /var/lib/cheip
+: > /var/log/cheip-shell.log
+chown cheip:cheip /var/log/cheip-shell.log
+
+# The FT5x06 and DRM nodes already have the required video/input groups.
+# Backlight and LED attributes need ownership per boot, as on other Cheip ports.
+for path in \
+	/sys/class/backlight/*/brightness \
+	/sys/class/backlight/*/bl_power \
+	/sys/class/leds/*/brightness; do
+	[ -e "$path" ] && chown cheip:cheip "$path" 2>/dev/null || true
+done
+
+printf '\033[2J\033[H\033[?25l' > /dev/tty1 2>/dev/null || true
+exit 0
