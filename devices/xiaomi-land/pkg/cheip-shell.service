@@ -1,7 +1,6 @@
 [Unit]
 Description=Cheip OS Shell (Xiaomi Redmi 3S/3S Prime)
-After=systemd-user-sessions.service user@10000.service NetworkManager.service
-Wants=user@10000.service
+After=systemd-user-sessions.service NetworkManager.service
 Conflicts=getty@tty1.service
 
 [Service]
@@ -16,7 +15,7 @@ ExecStartPre=+/usr/libexec/cheip/cheip-pre-land
 ExecStart=/usr/libexec/cheip/cheip-session
 StandardOutput=append:/var/log/cheip-shell.log
 StandardError=append:/var/log/cheip-shell.log
-Restart=on-failure
+Restart=always
 RestartSec=2
 
 [Install]

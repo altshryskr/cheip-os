@@ -17,13 +17,24 @@ fn class_dirs(class: &str) -> Vec<PathBuf> {
     v
 }
 
+fn gauge_charging(status: Option<&str>, externally_powered: bool) -> bool {
+    // Some gauges keep saying Discharging while the charger supplies the phone.
+    // External power must still let the displayed level rise again.
+    status == Some("Charging") || externally_powered
+}
+
 /// (percentuale, in carica)
 pub fn battery() -> Option<(i32, bool)> {
     for d in class_dirs("power_supply") {
         if read_trim(d.join("type")).as_deref() == Some("Battery") {
             // smbb-bif on the Lumia is a Battery without capacity: fall through
             if let Some(cap) = read_trim(d.join("capacity")).and_then(|c| c.parse().ok()) {
-                let charging = read_trim(d.join("status")).as_deref() == Some("Charging");
+                let externally_powered = class_dirs("power_supply").iter().any(|p| {
+                    read_trim(p.join("type")).as_deref() != Some("Battery")
+                        && (read_trim(p.join("online")).as_deref() == Some("1")
+                            || read_trim(p.join("status")).as_deref() == Some("Charging"))
+                });
+                let charging = gauge_charging(read_trim(d.join("status")).as_deref(), externally_powered);
                 return Some((cap, charging));
             }
         }
@@ -1303,6 +1314,17 @@ pub fn saver_words() -> String {
     crate::i18n::tr("%1 of %2 cores, up to %3").replace("%1", &on.to_string()).replace("%2", &total.to_string()).replace("%3", &speed)
 }
 
+fn wifi_connection_error(err: &str) -> &'static str {
+    // NetworkManager also reports no-secrets after a driver or WPA handshake
+    // failure, so a generic secret error does not prove a wrong password.
+    let err = err.to_ascii_lowercase();
+    if err.contains("wrong password") || err.contains("incorrect password") {
+        "Wrong password"
+    } else {
+        "Connection failed"
+    }
+}
+
 pub fn wifi_connect(ssid: &str, password: &str) -> Result<(), String> {
     if password.is_empty() {
         let out = Command::new("nmcli").args(["dev", "wifi", "connect", ssid]).output().map_err(|_| "NetworkManager not available".to_string())?;
@@ -1338,11 +1360,7 @@ pub fn wifi_connect(ssid: &str, password: &str) -> Result<(), String> {
             return Ok(());
         }
         let err = String::from_utf8_lossy(&out.stderr).to_string();
-        return if err.contains("Secrets were required") || err.contains("secrets") || err.contains("802-1X") {
-            Err("Wrong password".into())
-        } else {
-            Err("Connection failed".into())
-        };
+        return Err(wifi_connection_error(&err).into());
     }
     let file = format!("/etc/NetworkManager/system-connections/cheip-{uuid}.nmconnection");
     let body = format!(
@@ -1362,18 +1380,16 @@ pub fn wifi_connect(ssid: &str, password: &str) -> Result<(), String> {
         f.write_all(body.as_bytes()).map_err(|_| "Connection failed".to_string())?;
     }
     let _ = Command::new("nmcli").args(["connection", "load", &file]).output();
-    let out = Command::new("nmcli").args(["--wait", "40", "connection", "up", "uuid", &uuid]).output().map_err(|_| "NetworkManager not available".to_string())?;
+    // NetworkManager's default DHCP timeout is 45 seconds; waiting only 40
+    // deletes the connection before that transaction has finished.
+    let out = Command::new("nmcli").args(["--wait", "60", "connection", "up", "uuid", &uuid]).output().map_err(|_| "NetworkManager not available".to_string())?;
     if out.status.success() {
         Ok(())
     } else {
         let err = String::from_utf8_lossy(&out.stderr).to_string();
         let _ = Command::new("nmcli").args(["connection", "delete", "uuid", &uuid]).output();
         let _ = fs::remove_file(&file);
-        if err.contains("Secrets were required") || err.contains("secrets") || err.contains("802-1X") {
-            Err("Wrong password".into())
-        } else {
-            Err("Connection failed".into())
-        }
+        Err(wifi_connection_error(&err).into())
     }
 }
 
@@ -1665,6 +1681,15 @@ mod tests {
     }
 
     #[test]
+    fn battery_charging_state() {
+        // land: USB reports Charging/online while the fuel gauge still says
+        // Discharging. The old code froze the displayed charge at its old level.
+        assert!(gauge_charging(Some("Discharging"), true));
+        assert!(gauge_charging(Some("Charging"), false));
+        assert!(!gauge_charging(Some("Discharging"), false));
+    }
+
+    #[test]
     fn nokia_soc_table() {
         assert_eq!(soc_from_ocv(3000), 0);
         assert_eq!(soc_from_ocv(3831), 50);
@@ -1682,6 +1707,19 @@ mod tests {
         assert_eq!(v[0], WifiNet { ssid: "Casa Casale".into(), signal: 82, secure: true, active: true });
         assert_eq!(v[2].ssid, "Bar:Centro");
         assert!(!v[2].secure);
+    }
+
+    #[test]
+    fn wifi_connection_errors() {
+        for err in [
+            "Connection activation failed: (7) Secrets were required, but not provided.",
+            "Connection activation failed: no-secrets",
+            "802-1X authentication failed",
+        ] {
+            assert_eq!(wifi_connection_error(err), "Connection failed");
+        }
+        assert_eq!(wifi_connection_error("Wrong password"), "Wrong password");
+        assert_eq!(wifi_connection_error("Incorrect password supplied"), "Wrong password");
     }
 
     #[test]

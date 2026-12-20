@@ -204,7 +204,9 @@ case "${1:-}" in
 		} > "$FILE"
 		chmod 600 "$FILE"
 		nmcli connection load "$FILE" >/dev/null 2>&1 || true
-		if ERR=$(nmcli --wait 40 connection up uuid "$UUID" 2>&1); then
+		# DHCP's own default timeout is 45 seconds: do not delete a working
+		# WPA association just before NetworkManager finishes waiting for it.
+		if ERR=$(nmcli --wait 60 connection up uuid "$UUID" 2>&1); then
 			exit 0
 		fi
 		nmcli connection delete uuid "$UUID" >/dev/null 2>&1 || true

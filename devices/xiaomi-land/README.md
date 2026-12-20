@@ -1,14 +1,16 @@
 # Xiaomi Redmi 3S Prime (`xiaomi-land`)
 
 **Experimental device bring-up; not a tested Cheip OS release.**
-The plain postmarketOS installation now reaches the ordinary installed system on
-the target phone. Native display, touchscreen input outside the debug shell,
-persistent rootfs storage, USB networking/SSH, and DRM/KMS with hardware Mesa
-have been independently validated. The Cheip shell itself has not yet booted on
-this device.
+The persistent installation from artifact run 50471624780 boots the Cheip shell
+through lk2nd. Native display, touchscreen, persistent rootfs storage, USB
+networking/SSH, and FemtoVG rendering on the Adreno 505 have been observed on the
+target phone. The land-specific user-session and intentional-restart fixes were
+validated live and remain local source changes.
 
-Wireless, modem, audio, camera, charging, suspend, and other peripherals remain
-unverified. These results do not make the port stable or generally supported.
+Wi-Fi has associated intermittently with HT40 disabled but has no validated
+internet access; the HT20-only package workaround is not yet deployed. Modem,
+audio, camera output, charging, suspend, and other peripherals remain unverified.
+These results do not make the port stable or generally supported.
 
 ## Verified hardware bring-up
 
@@ -51,7 +53,7 @@ postmarketOS MSM89x7 work:
 - Merge request: <https://gitlab.com/postmarketOS/pmaports/-/merge_requests/5603>
 - Source branch: `barni2000/pmaports`, `89x7-mainline`
 - Inspected device-package revision: `a64092dbec4f5688fce50f91ebeca42ff46be89b`
-- Device package: `device-xiaomi-land` 1-r2, with a local initramfs A530 firmware list
+- Device package: `device-xiaomi-land` 1-r3, with a local initramfs A530 firmware list and a 2.4 GHz HT20-only Wi-Fi workaround still awaiting an installed-system test
 - Current dependencies pin `linux-postmarketos-qcom-msm89x7=7.1.3-r1` and add
   `lk2nd-msm8952`.
 
